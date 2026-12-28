@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>TypeQuest — English Typing Tutor</title>
+<style>
+  :root{
+    --bg:#f5f7fb; --card:#ffffff; --ink:#1f2937; --muted:#6b7280;
+    --line:#e5e7eb; --brand:#4f46e5; --brand-soft:#eef2ff;
+    --ok:#16a34a; --bad:#dc2626; --warn:#d97706;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; font-family:"Segoe UI",system-ui,-apple-system,"Microsoft YaHei",sans-serif;
+    background:var(--bg); color:var(--ink); line-height:1.5; padding:24px;
+  }
+  .wrap{max-width:880px; margin:0 auto;}
+  header h1{margin:0 0 4px; font-size:26px;}
+  header p{margin:0 0 18px; color:var(--muted);}
+  .card{background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px; margin-bottom:16px; box-shadow:0 1px 3px rgba(0,0,0,.04);}
+  .stats{display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:16px;}
+  .stat{background:var(--brand-soft); border:1px solid #dfe3ff; border-radius:12px; padding:12px; text-align:center;}
+  .stat .v{font-size:24px; font-weight:700; color:var(--brand);}
+  .stat .k{font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em;}
+  #text{font-size:20px; line-height:2.1; letter-spacing:.3px; white-space:pre-wrap; word-break:break-word; user-select:none; min-height:120px;}
+  #text .ch{padding:1px 0; border-radius:3px; transition:background .05s;}
+  #text .pending{color:#9ca3af;}
+  #text .correct{color:var(--ok);}
+  #text .incorrect{color:var(--bad); background:#ffe4e6; text-decoration:underline;}
+  #text .current{background:var(--brand); color:#fff; border-radius:3px;}
+  .controls{display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-top:14px;}
+  button{
+    font:inherit; cursor:pointer; border:none; border-radius:10px; padding:10px 18px;
+    background:var(--brand); color:#fff; font-weight:600;
+  }
+  button.secondary{background:#e5e7eb; color:var(--ink);}
+  select{font:inherit; padding:9px 12px; border-radius:10px; border:1px solid var(--line); background:#fff;}
+  .hint{font-size:13px; color:var(--muted); margin-top:6px;}
+  .result{display:none;}
+  .result h2{margin:0 0 8px;}
+  .formula{background:#f0fdf4; border:1px solid #bbf7d0; border-radius:12px; padding:14px 16px; font-size:14px;}
+  .formula code{background:#fff; padding:2px 6px; border-radius:6px; border:1px solid #d1fae5; color:#065f46;}
+  .mistakes{font-size:14px; color:var(--muted);}
+  .mistakes b{color:var(--bad);}
+  .legend{font-size:13px; color:var(--muted); display:flex; gap:16px; flex-wrap:wrap; margin-top:8px;}
+  .legend span::before{content:""; display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:6px; vertical-align:middle;}
+  .lg-ok::before{background:var(--ok);} .lg-bad::before{background:var(--bad);} .lg-cur::before{background:var(--brand);}
+  footer{text-align:center; color:var(--muted); font-size:12px; margin-top:20px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>⌨️ TypeQuest — 英文打字练习</h1>
+    <p>面向实体键盘（台式机/笔记本）。练得越准、越快，WPM 越高。</p>
+  </header>
+
+  <div class="stats">
+    <div class="stat"><div class="v" id="time">0.0s</div><div class="k">Time</div></div>
+    <div class="stat"><div class="v" id="wpm">0</div><div class="k">WPM</div></div>
+    <div class="stat"><div class="v" id="acc">100%</div><div class="k">Accuracy</div></div>
+    <div class="stat"><div class="v" id="err">0</div><div class="k">Errors</div></div>
+  </div>
+
+  <div class="card">
+    <div id="text" tabindex="0"></div>
+    <div class="legend">
+      <span class="lg-ok">正确</span>
+      <span class="lg-bad">错误</span>
+      <span class="lg-cur">当前光标</span>
+    </div>
+    <div class="controls">
+      <button id="startBtn">开始 / 重新开始</button>
+      <label class="hint">练习文本：</label>
+      <select id="passageSel"></select>
+    </div>
+    <div class="hint">点击文本区域或按任意键开始；用 <b>退格键 Backspace</b> 可退回去改。</div>
+  </div>
+
+  <div class="card formula">
+    <b>WPM 怎么算？</b><br/>
+    公式：<code>WPM = (正确打出的字符数 ÷ 5) ÷ 经过的分钟数</code><br/>
+    说明：正确打出的<b>字母、空格和标点</b>都计入"字符数"；一个英文单词按 5 个字符估算。准确率 = 正确字符数 ÷ 你按下的总键数。
+  </div>
+
+  <div class="card result" id="result">
+    <h2>🎉 完成！</h2>
+    <p id="summary"></p>
+    <div class="mistakes" id="mistakeList"></div>
+  </div>
+
+  <footer>TypeQuest · 单文件网页应用 · 无需联网、无依赖 · 双击 index.html 即可运行</footer>
+</div>
+
+<script>
+(function(){
+  const passages = {
+    "1 · 短句热身": "The quick brown fox jumps over the lazy dog.",
+    "2 · AI 入门": "Artificial intelligence learns patterns from data to make predictions.",
+    "3 · 坚持练习": "Practice typing every day to build speed and accuracy on the keyboard.",
+    "4 · 智能体概念": "A good agent can plan, use tools, and check its results before acting."
+  };
+
+  const textEl   = document.getElementById('text');
+  const timeEl   = document.getElementById('time');
+  const wpmEl    = document.getElementById('wpm');
+  const accEl    = document.getElementById('acc');
+  const errEl    = document.getElementById('err');
+  const startBtn = document.getElementById('startBtn');
+  const sel      = document.getElementById('passageSel');
+  const resultEl = document.getElementById('result');
+  const summary  = document.getElementById('summary');
+  const mistakeList = document.getElementById('mistakeList');
+
+  // 填充下拉
+  for (const k in passages){ const o=document.createElement('option'); o.value=k; o.textContent=k; sel.appendChild(o); }
+
+  let target = "";      // 目标文本
+  let spans = [];       // 每个字符的 span
+  let index = 0;        // 当前光标位置
+  let typedCount = 0;   // 按下过的字符键总数（不含退格）
+  let errorCount = 0;   // 错误按键次数
+  let mistakes = [];    // {pos, expected, got}
+  let started = false;
+  let finished = false;
+  let startTime = 0;
+  let timer = null;
+
+  function render(){
+    textEl.innerHTML = "";
+    spans = [];
+    for (let i=0;i<target.length;i++){
+      const s=document.createElement('span');
+      s.className='ch pending';
+      s.textContent = target[i];
+      textEl.appendChild(s);
+      spans.push(s);
+    }
+  }
+
+  function setCurrent(){
+    spans.forEach(s=>s.classList.remove('current'));
+    if (index < spans.length) spans[index].classList.add('current');
+  }
+
+  function start(){
+    target = passages[sel.value];
+    index=0; typedCount=0; errorCount=0; mistakes=[];
+    started=false; finished=false;
+    resultEl.style.display='none';
+    timeEl.textContent='0.0s'; wpmEl.textContent='0'; accEl.textContent='100%'; errEl.textContent='0';
+    render(); setCurrent();
+    textEl.focus();
+  }
+
+  function now(){ return performance.now(); }
+
+  function finish(){
+    finished=true;
+    if (timer) clearInterval(timer);
+    const minutes = (now()-startTime)/60000;
+    let correct = 0;
+    spans.forEach(s=>{ if (s.classList.contains('correct')) correct++; });
+    const wpm = minutes>0 ? (correct/5)/minutes : 0;
+    const accuracy = typedCount>0 ? (correct/typedCount)*100 : 100;
+    summary.innerHTML =
+      `用时 <b>${(minutes*60).toFixed(1)} 秒</b> · 英文速度 <b>${wpm.toFixed(1)} WPM</b> · 准确率 <b>${accuracy.toFixed(1)}%</b> · 错误 <b>${errorCount}</b> 次。`;
+    if (mistakes.length){
+      const shown = mistakes.slice(0,8).map(m=>`第${m.pos+1}位 应为 "<b>${escapeHtml(m.expected)}</b>" 你打了 "<b>${escapeHtml(m.got)}</b>"`).join('； ');
+      mistakeList.innerHTML = '部分错误（最多显示 8 条）：'+shown;
+    } else {
+      mistakeList.innerHTML = '没有错误，非常干净！👍';
+    }
+    resultEl.style.display='block';
+    accEl.textContent = accuracy.toFixed(1)+'%';
+    wpmEl.textContent = wpm.toFixed(1);
+  }
+
+  function tick(){
+    if (!started || finished) return;
+    const minutes = (now()-startTime)/60000;
+    const elapsed = now()-startTime;
+    timeEl.textContent = (elapsed/1000).toFixed(1)+'s';
+    let correct=0; spans.forEach(s=>{ if(s.classList.contains('correct')) correct++; });
+    const wpm = minutes>0 ? (correct/5)/minutes : 0;
+    wpmEl.textContent = wpm.toFixed(1);
+  }
+
+  function escapeHtml(c){
+    return c.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  document.addEventListener('keydown', function(e){
+    if (finished) return;
+    // 锁定：只在文本区聚焦或刚开始后响应，避免影响页面其它输入
+    if (e.key === 'Backspace'){
+      e.preventDefault();
+      if (index>0){
+        index--;
+        spans[index].className='ch pending';
+      }
+      return;
+    }
+    if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey){
+      e.preventDefault();
+      if (!started){ started=true; startTime=now(); timer=setInterval(tick,100); }
+      if (index < target.length){
+        const ch = e.key;
+        typedCount++;
+        if (ch === target[index]){
+          spans[index].className='ch correct';
+        } else {
+          spans[index].className='ch incorrect';
+          errorCount++;
+          mistakes.push({pos:index, expected:target[index], got:ch});
+        }
+        index++;
+        setCurrent();
+        if (index === target.length) finish();
+      }
+    }
+  });
+
+  startBtn.addEventListener('click', start);
+  sel.addEventListener('change', start);
+  start();
+})();
+</script>
+</body>
+</html>
