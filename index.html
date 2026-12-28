@@ -145,6 +145,8 @@
   }
 
   function start(){
+    if (timer) clearInterval(timer);
+    timer = null;
     target = passages[sel.value];
     index=0; typedCount=0; errorCount=0; mistakes=[];
     started=false; finished=false;
@@ -184,7 +186,10 @@
     timeEl.textContent = (elapsed/1000).toFixed(1)+'s';
     let correct=0; spans.forEach(s=>{ if(s.classList.contains('correct')) correct++; });
     const wpm = minutes>0 ? (correct/5)/minutes : 0;
+    const accuracy = typedCount>0 ? (correct/typedCount)*100 : 100;
     wpmEl.textContent = wpm.toFixed(1);
+    accEl.textContent = accuracy.toFixed(1)+'%';
+    errEl.textContent = errorCount;
   }
 
   function escapeHtml(c){
@@ -199,6 +204,7 @@
       if (index>0){
         index--;
         spans[index].className='ch pending';
+        setCurrent();
       }
       return;
     }
